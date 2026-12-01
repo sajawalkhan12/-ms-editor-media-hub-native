@@ -1222,6 +1222,72 @@ object SupabaseClient {
         }
     }
 
+    fun uploadChatAttachment(
+        context: android.content.Context,
+        token: String,
+        userId: String,
+        uri: android.net.Uri,
+        kind: String,
+        onProgress: (Int) -> Unit,
+        callback: (Result<String>) -> Unit
+    ) {
+        executor.execute {
+            val result = runCatching {
+                require(kind == "image" || kind == "video") { "Sirf image ya video attach kar sakte hain." }
+                require(token.isNotBlank() && userId.isNotBlank()) { "Login session nahi mili." }
+                val resolver = context.contentResolver
+                val mime = resolver.getType(uri) ?: if (kind == "image") "image/jpeg" else "video/mp4"
+                require(if (kind == "image") mime.startsWith("image/") else mime.startsWith("video/")) {
+                    "Selected file ka format sahi nahi hai."
+                }
+                val displayName = try {
+                    resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                        if (it.moveToFirst()) it.getString(0) else null
+                    }
+                } catch (_: Exception) { null } ?: if (kind == "image") "image.jpg" else "video.mp4"
+                val safeName = displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120)
+                val path = "user-posts/" + userId + "/chat-media/" + java.util.UUID.randomUUID() + "_" + safeName
+                val encoded = path.split("/").joinToString("/") {
+                    URLEncoder.encode(it, "UTF-8").replace("+", "%20")
+                }
+                val base = SupabaseConfig.SUPABASE_URL.trimEnd('/')
+                val connection = URL(base + "/storage/v1/object/media/" + encoded).openConnection() as HttpURLConnection
+                try {
+                    connection.requestMethod = "POST"
+                    connection.connectTimeout = 30000
+                    connection.readTimeout = 180000
+                    connection.doOutput = true
+                    connection.setChunkedStreamingMode(64 * 1024)
+                    connection.setRequestProperty("apikey", SupabaseConfig.SUPABASE_KEY.trim())
+                    connection.setRequestProperty("Authorization", "Bearer " + token)
+                    connection.setRequestProperty("Content-Type", mime)
+                    connection.setRequestProperty("x-upsert", "false")
+                    val total = try { resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L } catch (_: Exception) { -1L }
+                    var sent = 0L
+                    resolver.openInputStream(uri)?.use { input ->
+                        connection.outputStream.use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                output.write(buffer, 0, count)
+                                sent += count
+                                if (total > 0) onProgress(((sent * 100L / total).coerceIn(0L, 100L)).toInt())
+                            }
+                        }
+                    } ?: throw Exception("Selected media read nahi ho saki.")
+                    if (total <= 0L) onProgress(100)
+                    val code = connection.responseCode
+                    val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                        ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    if (code !in 200..299) throw Exception("Storage upload HTTP " + code + ": " + response)
+                } finally { connection.disconnect() }
+                base + "/storage/v1/object/public/media/" + encoded
+            }
+            mainHandler.post { callback(result) }
+        }
+    }
+
     fun sendInboxMessage(token: String, senderId: String, recipientId: String, message: String, callback: (Result<String>) -> Unit) {
         executor.execute {
             val result = runCatching {

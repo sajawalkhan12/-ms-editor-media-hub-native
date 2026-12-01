@@ -1,5 +1,7 @@
 package com.mseditor.mediahub
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.app.AlertDialog
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -42,7 +44,7 @@ class HelpSupportActivity : Activity() {
   row.addView(button("Reset Password"){resetPassword()},LinearLayout.LayoutParams(0,dp(48),1f).apply{rightMargin=dp(4)})
   row.addView(button("Change Password"){changePassword()},LinearLayout.LayoutParams(0,dp(48),1f).apply{leftMargin=dp(4)})
   tools.addView(row);tools.addView(button("Change Account Email"){changeEmail()},LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(8)});page.addView(tools)
-  page.addView(label("AI Help Chat",17f,gold,true).apply{setPadding(dp(16),dp(8),dp(16),dp(8))})
+  val chatTitleRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(16),dp(8),dp(12),dp(8))};chatTitleRow.addView(label("AI Help Chat",17f,gold,true),LinearLayout.LayoutParams(0,-2,1f));chatTitleRow.addView(button("Copy Chat"){copyAllChat()},LinearLayout.LayoutParams(-2,dp(40)));page.addView(chatTitleRow)
   chatScroll=ScrollView(this).apply{isFillViewport=true};messagesView=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8))};chatScroll.addView(messagesView);page.addView(chatScroll,LinearLayout.LayoutParams(-1,0,1f))
   val bottom=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(12));setBackgroundColor(panel)}
   screenshotLabel=label("Screenshot attached • tap to remove",12f,gold).apply{visibility=View.GONE;setPadding(0,0,0,dp(5));setOnClickListener{screenshotUri=null;visibility=View.GONE}};bottom.addView(screenshotLabel)
@@ -51,9 +53,11 @@ class HelpSupportActivity : Activity() {
   inputRow.addView(input,LinearLayout.LayoutParams(0,dp(52),1f));inputRow.addView(button("📷"){chooseScreenshot()},LinearLayout.LayoutParams(dp(52),dp(52)).apply{leftMargin=dp(5)})
   sendButton=button("Send",true){sendMessage()};inputRow.addView(sendButton,LinearLayout.LayoutParams(dp(70),dp(52)).apply{leftMargin=dp(5)});bottom.addView(inputRow)
   bottom.addView(label("Screenshot AI ko analysis ke liye bheja jayega. Password ya private codes share na karein.",11f,Color.LTGRAY).apply{setPadding(dp(2),dp(6),dp(2),0)})
-  page.addView(bottom);setContentView(page);addBubble("assistant","Hello! Main MS Editor Media Hub AI Help hoon. Apna masla likhein ya screenshot attach karein. Main step-by-step help karunga.")
+  page.addView(bottom);setContentView(page);val welcome="Hello! Main MS Editor Media Hub AI Help hoon. Apna masla likhein ya screenshot attach karein. Main step-by-step help karunga.";history.add(Message("assistant",welcome));addBubble("assistant",welcome)
  }
- private fun addBubble(role:String,text:String){val user=role=="user";val v=TextView(this).apply{this.text=(if(user)"You: " else "AI Help: ")+text;textSize=14f;setTextColor(white);setPadding(dp(13),dp(11),dp(13),dp(11));background=bg(if(user)Color.rgb(8,50,48) else panel,if(user)emerald else gold);setLineSpacing(dp(3).toFloat(),1f)};messagesView.addView(v,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9);if(user)leftMargin=dp(28)else rightMargin=dp(28)});chatScroll.post{chatScroll.fullScroll(View.FOCUS_DOWN)}}
+ private fun addBubble(role:String,text:String){val user=role=="user";val displayed=(if(user)"You: " else "AI Help: ")+text;val v=TextView(this).apply{this.text=displayed;textSize=14f;setTextColor(white);setPadding(dp(13),dp(11),dp(13),dp(11));background=bg(if(user)Color.rgb(8,50,48) else panel,if(user)emerald else gold);setLineSpacing(dp(3).toFloat(),1f);isClickable=true;isFocusable=true;setOnClickListener{copyText(displayed)}};messagesView.addView(v,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9);if(user)leftMargin=dp(28)else rightMargin=dp(28)});chatScroll.post{chatScroll.fullScroll(View.FOCUS_DOWN)}}
+ private fun copyText(value:String){val clipboard=getSystemService(CLIPBOARD_SERVICE) as ClipboardManager;clipboard.setPrimaryClip(ClipData.newPlainText("MS Editor Media Hub chat",value));Toast.makeText(this,"Text copied. Paste it wherever you need.",Toast.LENGTH_SHORT).show()}
+ private fun copyAllChat(){if(history.isEmpty()){Toast.makeText(this,"Chat mein abhi text nahi hai.",Toast.LENGTH_SHORT).show();return};val transcript=history.joinToString("\n\n"){(if(it.role=="user")"You: " else "AI Help: ")+it.content};copyText(transcript)}
  private fun chooseScreenshot(){startActivityForResult(android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(android.content.Intent.CATEGORY_OPENABLE);type="image/*"},PICK_IMAGE)}
  @Deprecated("Legacy activity result API retained for compatibility")
  override fun onActivityResult(requestCode:Int,resultCode:Int,data:android.content.Intent?){super.onActivityResult(requestCode,resultCode,data);if(requestCode==PICK_IMAGE&&resultCode==RESULT_OK){screenshotUri=data?.data;screenshotLabel?.visibility=if(screenshotUri!=null)View.VISIBLE else View.GONE}}

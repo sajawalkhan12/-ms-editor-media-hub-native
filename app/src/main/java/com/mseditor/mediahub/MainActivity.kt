@@ -124,6 +124,46 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun openNotificationPermissionSettings() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7402)
+            return
+        }
+        val manager = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val channelOff = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+            manager.getNotificationChannel("ms_editor_direct_messages")?.importance == android.app.NotificationManager.IMPORTANCE_NONE
+        if (!androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() || channelOff) {
+            startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+            })
+        } else {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Notifications are enabled")
+                .setMessage("Phone notifications already allowed. Aap yahan se notification categories, sound aur lock-screen display manage kar sakte hain.")
+                .setPositiveButton("Notification Settings") { _, _ ->
+                    startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                    })
+                }
+                .setNegativeButton("OK", null)
+                .show()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7401 || requestCode == 7402) {
+            if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                registerPushTokenForLoggedInUser()
+                Toast.makeText(this, "All notifications allow ho gayi hain.", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "Notification permission off hai. Phone Settings se allow karein.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun openChatFromNotification(source: Intent?) {
         if (source?.action == "com.mseditor.mediahub.OPEN_NOTIFICATION_PAGE") {
             showNotificationsPage()
@@ -629,6 +669,7 @@ class MainActivity : Activity() {
             item("Upload Media") { showUploadForm() }
         }
         section("APP SETTINGS")
+        item("Notifications & Permission", "Login, messages, posts aur upload complete phone alerts allow karein") { openNotificationPermissionSettings() }
         item("Change Language", "App ki display language") { showLanguageSettings() }
         item("Privacy Policy", "App data aur privacy information") { showPolicyPage() }
         item("About MS Editor Media Hub", "App version aur information") { showAboutPage() }
@@ -1098,6 +1139,7 @@ class MainActivity : Activity() {
                 if (!isFinishing && !isDestroyed) {
                     result.onSuccess { postId ->
                         Toast.makeText(this, "Post save ho gayi.", Toast.LENGTH_LONG).show()
+                        HubFirebaseMessagingService.showLocalNotification(this, "Upload complete", "Aapki post successfully upload ho gayi.", postId.hashCode())
                         selectedUserPostUri = null
                         showProfilePage()
                         if (selectedVisibility == "public") {
@@ -3306,6 +3348,7 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
                     if (activeChatUserId != other || isFinishing || isDestroyed) return@sendInboxMessage
                     sendResult.onSuccess { messageId ->
                         chatAttachmentStatus?.text = if (kind == "image") "Image friend ko send ho gayi." else "Video friend ko send ho gayi."
+                        HubFirebaseMessagingService.showLocalNotification(this, "Upload complete", if (kind == "image") "Image friend ko send ho gayi." else "Video friend ko send ho gayi.", messageId.hashCode())
                         SupabaseClient.sendMessagePush(token, messageId) { }
                         chatRefreshRunnable?.let { mainHandler.removeCallbacks(it); it.run() }
                     }.onFailure { error ->
@@ -3510,16 +3553,9 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
         notificationHeader.addView(actionButton("‹ Back") { showHome() }, LinearLayout.LayoutParams(dp(88), dp(44)))
         notificationHeader.addView(text("Notifications", 24f, emerald, true).apply { setPadding(dp(8), 0, 0, 0) },
             LinearLayout.LayoutParams(0, -2, 1f))
-        val notificationManager = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-        val messageChannelOff = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
-            notificationManager.getNotificationChannel("ms_editor_direct_messages")?.importance == android.app.NotificationManager.IMPORTANCE_NONE
-        if (!androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() || messageChannelOff) {
-            notificationHeader.addView(actionButton("Enable phone alerts") {
-                startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                    putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
-                })
-            }, LinearLayout.LayoutParams(dp(138), dp(42)))
-        }
+        notificationHeader.addView(actionButton("Allow all alerts") {
+            openNotificationPermissionSettings()
+        }, LinearLayout.LayoutParams(dp(138), dp(42)))
         page.addView(notificationHeader, LinearLayout.LayoutParams(-1, dp(48)))
         val filter = Spinner(this)
         filter.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("All notifications", "Post", "Message", "Login"))

@@ -474,7 +474,6 @@ class AuthActivity : Activity() {
         }, 16)
         page = oldPage
         add(btn("Already have an account? LOGIN") { showLoginPage("") }, 14)
-        addAccountAccessOptions()
     }
 
     private fun showLoginPage(prefillEmail: String) {

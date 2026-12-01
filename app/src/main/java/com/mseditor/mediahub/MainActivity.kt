@@ -441,7 +441,7 @@ class MainActivity : Activity() {
         content.addView(postsContainer)
 
         // A functional creation tool is prominently available to reviewers and users.
-        content.addView(createCreatorStudioCard(), 0)
+        // Creator Studio entry is placed inside the Video Prompt category, not on Home.
 
         // Category tiles are created only after media has loaded, so counts are accurate.
 
@@ -2587,27 +2587,27 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
         dialog.show()
     }
 
-    private fun createCreatorStudioCard(): LinearLayout {
+    private fun createFuturisticVisualsCard(): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(15), dp(14), dp(15), dp(14))
             background = rounded(panel, gold)
             isClickable = true
             isFocusable = true
-            setOnClickListener { showCreatorStudio() }
+            setOnClickListener { showCreatorStudio(4) }
         }
-        card.addView(text("CREATOR STUDIO", 17f, gold, true))
-        card.addView(text("Create AI prompts, 3-scene storyboards and social captions", 13f, white).apply {
+        card.addView(text("FUTURISTIC APP VISUALS", 17f, gold, true))
+        card.addView(text("Create cinematic futuristic app-screen prompts with holographic UI visuals", 13f, white).apply {
             setPadding(0, dp(5), 0, dp(9))
         })
-        card.addView(actionButton("Open Creator Studio  →") { showCreatorStudio() })
+        card.addView(actionButton("Open Futuristic App Visuals  →") { showCreatorStudio(4) })
         card.layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(14)
         }
         return card
     }
 
-    private fun showCreatorStudio() {
+    private fun showCreatorStudio(initialTool: Int = 0) {
         releaseMediaPlayers()
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2672,8 +2672,8 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
         }
 
         val tool = spinner("Creation Tool", listOf(
-            "AI Video Prompt", "AI Image Prompt", "3-Scene Storyboard", "Social Caption & Hashtags"
-        ))
+            "AI Video Prompt", "AI Image Prompt", "3-Scene Storyboard", "Social Caption & Hashtags", "Futuristic App Visuals"
+        )).apply { setSelection(initialTool.coerceIn(0, 4)) }
         val subject = field("Subject / Topic", "Example: a young creator in a green garden")
         val action = field("Action / Main Idea", "What happens or what should be shown?", true)
         val setting = field("Scene / Location", "Example: peaceful garden at golden hour")
@@ -2722,6 +2722,7 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
                 0 -> "AI VIDEO PROMPT\nSubject: $topic.\nAction: $mainAction.\nLocation: $place.\nCamera: $cameraText.\nLighting: $lightText.\nStyle: $styleText.\nFormat: $ratioText.\nKeep the subject consistent throughout the shot, use natural motion and realistic proportions, maintain a coherent background, and avoid sudden cuts, duplicate subjects or visual distortion."
                 1 -> "AI IMAGE PROMPT\nCreate a $styleText image featuring $topic.\nComposition: $mainAction.\nEnvironment: $place.\nCamera framing: $cameraText.\nLighting: $lightText.\nAspect ratio: $ratioText.\nUse clear subject separation, detailed textures, balanced composition and natural anatomy."
                 2 -> "3-SCENE STORYBOARD\nTopic: $topic\nSetting: $place\n\nSCENE 1 (0–3 seconds) — Establishing shot: introduce $topic and the environment. Camera: $cameraText. Lighting: $lightText.\n\nSCENE 2 (3–6 seconds) — Main action: $mainAction. Keep the subject and visual style consistent.\n\nSCENE 3 (6–9 seconds) — Closing shot: finish the action with a clear visual ending and a smooth camera settle. Style: $styleText. Format: $ratioText."
+                4 -> "FUTURISTIC AI APP VIDEO PROMPT\nSubject: $topic.\nAction: Show a premium futuristic Android app interface on a sleek smartphone. Add glowing holographic UI panels, animated app icons, futuristic dashboard cards, floating digital data graphics, neon cyan and teal highlights, glassmorphism menus and smooth interactive screen animations. $mainAction\nLocation: $place.\nCamera: $cameraText with a cinematic push-in toward the smartphone screen, revealing detailed app visuals.\nLighting: $lightText mixed with subtle cyan and teal screen glow.\nStyle: $styleText, premium futuristic technology presentation.\nFormat: $ratioText.\nKeep the phone and app layout consistent, use realistic reflections and natural motion, and avoid sudden cuts, duplicate phones, distorted screens, flickering UI, unreadable random text or visual glitches.\nNote: This is a video-generation prompt; it does not add these visual effects to the actual app."
                 else -> {
                     val tags = ("$topic $mainAction").lowercase()
                         .split(Regex("[^a-z0-9]+"))
@@ -2844,6 +2845,12 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
 
         scroll.addView(list)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        if (name == "Video Prompt") {
+            list.addView(createFuturisticVisualsCard(), LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(14)
+            })
+        }
 
         val filtered = allMediaItems.filter {
             belongsToCategory(it, name)

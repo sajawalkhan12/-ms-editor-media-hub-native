@@ -3388,23 +3388,45 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
         }
         val kind = media.optString("type")
         val url = media.optString("url")
-        val fileName = media.optString("name").ifBlank { if (kind == "image") "chat-image.jpg" else "chat-video.mp4" }
+        val isImage = kind == "image"
+        val fileName = media.optString("name").ifBlank { if (isImage) "chat-image.jpg" else "chat-video.mp4" }
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
             background = rounded(if (mine) Color.rgb(0, 78, 74) else panel, emerald)
         }
-        bubble.addView(text(if (kind == "image") "📷 Image" else "🎥 Video", 13f, gold, true))
+        bubble.addView(text(if (isImage) "📷 Image" else "🎥 Video", 13f, gold, true))
         if (url.isBlank()) {
             bubble.addView(text("Media link nahi mili.", 12f, white))
-        } else if (kind == "image") {
+        } else if (isImage) {
             val preview = ImageView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(260), dp(220)).apply { topMargin = dp(6) }
+                layoutParams = LinearLayout.LayoutParams(-1, dp(340)).apply { topMargin = dp(6) }
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = "Chat image preview"
+                contentDescription = "Chat image preview — tap to view full screen"
                 setBackgroundColor(Color.rgb(3, 12, 15))
+                isClickable = true
+                isFocusable = true
             }
             bubble.addView(preview)
+            var loadedBitmap: android.graphics.Bitmap? = null
+            preview.setOnClickListener {
+                val bitmap = loadedBitmap
+                if (bitmap != null) {
+                    val imageDialog = android.app.Dialog(this@MainActivity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+                    val fullImage = ImageView(this@MainActivity).apply {
+                        setImageBitmap(bitmap)
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        setBackgroundColor(Color.BLACK)
+                        contentDescription = "Full-screen chat image; tap to close"
+                        setOnClickListener { imageDialog.dismiss() }
+                    }
+                    imageDialog.setContentView(fullImage)
+                    imageDialog.show()
+                    imageDialog.window?.setLayout(-1, -1)
+                } else {
+                    Toast.makeText(this, "Image abhi load ho rahi hai.", Toast.LENGTH_SHORT).show()
+                }
+            }
             imageExecutor.execute {
                 var connection: HttpURLConnection? = null
                 try {
@@ -3415,7 +3437,10 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
                     if (connection.responseCode !in 200..299) throw Exception("Image HTTP error")
                     val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it) }
                     mainHandler.post {
-                        if (!isFinishing && !isDestroyed && bitmap != null) preview.setImageBitmap(bitmap)
+                        if (!isFinishing && !isDestroyed && bitmap != null) {
+                            loadedBitmap = bitmap
+                            preview.setImageBitmap(bitmap)
+                        }
                     }
                 } catch (_: Exception) {
                     mainHandler.post {
@@ -3427,7 +3452,7 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
             }
         } else {
             val videoView = VideoView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(260), dp(210)).apply { topMargin = dp(6) }
+                layoutParams = LinearLayout.LayoutParams(-1, dp(320)).apply { topMargin = dp(6) }
                 setVideoURI(Uri.parse(url))
                 setBackgroundColor(Color.rgb(3, 12, 15))
             }
@@ -3441,16 +3466,16 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
                 } catch (_: Exception) {
                     Toast.makeText(this, "Video play nahi hua. Download karke doosre player mein try karein.", Toast.LENGTH_SHORT).show()
                 }
-            }, LinearLayout.LayoutParams(dp(260), dp(42)).apply { topMargin = dp(5) })
+            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(5) })
         }
         if (url.isNotBlank()) {
-            bubble.addView(actionButton("↓ Download " + (if (kind == "image") "image" else "video")) {
+            bubble.addView(actionButton("↓ Download " + (if (isImage) "image" else "video")) {
                 try {
                     val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120)
-                        .ifBlank { if (kind == "image") "chat-image.jpg" else "chat-video.mp4" }
+                        .ifBlank { if (isImage) "chat-image.jpg" else "chat-video.mp4" }
                     val request = DownloadManager.Request(Uri.parse(url))
                         .setTitle(safeName)
-                        .setDescription("Downloading chat " + (if (kind == "image") "image" else "video"))
+                        .setDescription("Downloading chat " + (if (isImage) "image" else "video"))
                         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                         .setAllowedOverMetered(true)
                         .setAllowedOverRoaming(true)
@@ -3461,9 +3486,9 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
                 } catch (e: Exception) {
                     Toast.makeText(this, "Download nahi hua: ${e.message}", Toast.LENGTH_LONG).show()
                 }
-            }, LinearLayout.LayoutParams(dp(260), dp(42)).apply { topMargin = dp(6) })
+            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         }
-        detail.addView(bubble, LinearLayout.LayoutParams(-2, -2))
+        detail.addView(bubble, LinearLayout.LayoutParams(-1, -2))
     }
 
     private fun chatPreviewText(raw: String): String = try {

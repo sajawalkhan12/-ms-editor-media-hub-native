@@ -88,6 +88,8 @@ class MainActivity : Activity() {
     private var chatRefreshRunnable: Runnable? = null
     private var activeChatUserId: String = ""
     private var selectedPosterUri: Uri? = null
+    private var chatAttachmentStatus: TextView? = null
+    private var chatAttachmentProgress: ProgressBar? = null
 
     private val categories = listOf(
         "Home",
@@ -1615,6 +1617,8 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
                 userPostSelectedLabel?.text = if (selectedUserPostType == "image") "Image selected: " + (uri.lastPathSegment ?: "Gallery image") else "Video selected: " + (uri.lastPathSegment ?: "Gallery video")
                 Toast.makeText(this, if (selectedUserPostType == "image") "Image select ho gayi." else "Video select ho gayi.", Toast.LENGTH_SHORT).show()
             }
+            PICK_CHAT_IMAGE -> uploadAndSendChatAttachment(uri, "image")
+            PICK_CHAT_VIDEO -> uploadAndSendChatAttachment(uri, "video")
             PICK_LOGO_FILE -> {
                 val session = adminSession
                 if (session == null) {

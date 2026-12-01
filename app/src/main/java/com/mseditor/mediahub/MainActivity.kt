@@ -104,6 +104,7 @@ class MainActivity : Activity() {
         val language = getSharedPreferences("app_settings", MODE_PRIVATE).getString("language_code", "en").orEmpty()
         AppTranslator.configure(this, language)
         requestPushNotificationPermission()
+        showPendingLoginNotificationIfAllowed()
         registerPushTokenForLoggedInUser()
         showSplashScreen()
     }
@@ -122,6 +123,16 @@ class MainActivity : Activity() {
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7401)
         }
+    }
+
+    private fun showPendingLoginNotificationIfAllowed() {
+        val prefs = getSharedPreferences("auth_session", MODE_PRIVATE)
+        if (!prefs.getBoolean("pending_local_login_notification", false)) return
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        if (!androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) return
+        prefs.edit().putBoolean("pending_local_login_notification", false).apply()
+        HubFirebaseMessagingService.showLocalNotification(this, "Login successful", "Aap MS Editor Media Hub mein successfully login ho gaye hain.")
     }
 
     private fun openNotificationPermissionSettings() {
@@ -157,6 +168,7 @@ class MainActivity : Activity() {
         if (requestCode == 7401 || requestCode == 7402) {
             if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 registerPushTokenForLoggedInUser()
+                showPendingLoginNotificationIfAllowed()
                 Toast.makeText(this, "All notifications allow ho gayi hain.", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(this, "Notification permission off hai. Phone Settings se allow karein.", Toast.LENGTH_LONG).show()

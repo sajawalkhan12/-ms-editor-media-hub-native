@@ -517,7 +517,6 @@ class AuthActivity : Activity() {
         }, 16)
         page = oldPage
         add(btn("New user? SIGN UP") { showSignUpPage() }, 14)
-        addAccountAccessOptions()
     }
 
 

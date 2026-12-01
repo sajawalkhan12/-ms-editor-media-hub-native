@@ -1028,6 +1028,7 @@ class MainActivity : Activity() {
                 uploadButton.text = "Upload to Supabase"
                 result.onSuccess {
                     status.text = "Upload successful! Website aur app dono par available hai."
+                    HubFirebaseMessagingService.showLocalNotification(this, "Upload complete", "Media successfully upload ho gaya.", titleValue.hashCode())
                     selectedUploadUri = null
                     selectedPosterUri = null
                     mediaLabel.text = "No media file selected"
@@ -1621,6 +1622,7 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
                     profileAccessToken, profileUserId, profileAvatarPath, profileCoverPath
                 ) { saved ->
                     saved.onSuccess {
+                        HubFirebaseMessagingService.showLocalNotification(this, "Upload complete", if (kind == "avatar") "Profile photo upload ho gayi." else "Cover image upload ho gayi.", (profileUserId + kind).hashCode())
                         Toast.makeText(this, if (kind == "avatar") "DP update ho gayi." else "Cover image update ho gayi.", Toast.LENGTH_LONG).show()
                         if (returnToUploadPostAfterImageEdit) {
                             returnToUploadPostAfterImageEdit = false

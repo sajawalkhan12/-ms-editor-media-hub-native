@@ -629,7 +629,7 @@ class MainActivity : Activity() {
         item("About MS Editor Media Hub", "App version aur information") { showAboutPage() }
         item("Website", "MS Editor Media Hub website open karein") { openAdminWebsite("Website") }
         item("Help & Support", "App help aur support ke liye") {
-            showInfoPage("Help & Support", "MS Editor Media Hub Help & Support\\n\\nAapko app use karne, account, posts, ya kisi feature mein madad chahiye?\\n\\nReal AI Help Chat yahan jald add kiya jayega.")
+            showInfoPage("Help & Support", "MS Editor Media Hub Help & Support\n\nAapko app use karne, account, posts, ya kisi feature mein madad chahiye?\n\nReal AI Help Chat yahan jald add kiya jayega.")
         }
 
         val scroll = ScrollView(this).apply {

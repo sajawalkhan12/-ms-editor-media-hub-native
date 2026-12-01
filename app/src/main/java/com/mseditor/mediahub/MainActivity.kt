@@ -681,7 +681,7 @@ class MainActivity : Activity() {
             item("Upload Media") { showUploadForm() }
         }
         section("APP SETTINGS")
-        item("Notifications & Permission", "Login, messages, posts aur upload complete phone alerts allow karein") { openNotificationPermissionSettings() }
+        item("Allow All Notifications", "Login, messages, posts aur upload complete phone alerts allow karein") { openNotificationPermissionSettings() }
         item("Change Language", "App ki display language") { showLanguageSettings() }
         item("Privacy Policy", "App data aur privacy information") { showPolicyPage() }
         item("About MS Editor Media Hub", "App version aur information") { showAboutPage() }
@@ -1040,6 +1040,9 @@ class MainActivity : Activity() {
                 uploadButton.text = "Upload to Supabase"
                 result.onSuccess {
                     status.text = "Upload successful! Website aur app dono par available hai."
+                    HubFirebaseMessagingService.showLocalNotification(
+                        this, "Upload complete", titleValue + " successfully upload ho gaya."
+                    )
                     selectedUploadUri = null
                     selectedPosterUri = null
                     mediaLabel.text = "No media file selected"

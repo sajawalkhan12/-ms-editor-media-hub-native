@@ -52,7 +52,28 @@ class AuthActivity : Activity() {
         window.navigationBarColor=Color.BLACK
         val prefs=getSharedPreferences("app_settings",MODE_PRIVATE)
         AppTranslator.configure(this, prefs.getString("language_code","en").orEmpty())
-        if(prefs.getString("language_code",null).isNullOrBlank()) showLanguagePage() else showPage()
+        val recoveryToken = recoveryTokenFromIntent(intent)
+        if (recoveryToken != null) showPasswordRecoveryPage(recoveryToken)
+        else if(prefs.getString("language_code",null).isNullOrBlank()) showLanguagePage() else showPage()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        recoveryTokenFromIntent(intent)?.let { showPasswordRecoveryPage(it) }
+    }
+
+    private fun recoveryTokenFromIntent(intent: Intent?): String? {
+        val data = intent?.data ?: return null
+        if (data.scheme != "msmediahub" || data.host != "password-reset") return null
+        val fragment = data.fragment.orEmpty()
+        fun value(key: String): String? {
+            data.getQueryParameter(key)?.let { return it }
+            val part = fragment.split("&").firstOrNull { it.substringBefore("=") == key } ?: return null
+            return Uri.decode(part.substringAfter("=", ""))
+        }
+        val token = value("access_token")
+        return if (token.isNullOrBlank()) null else token
     }
 
     override fun onResume() {
@@ -350,6 +371,48 @@ class AuthActivity : Activity() {
 
     private fun showPage() = showSignUpPage()
 
+    private fun addAuthSettingsGear() {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        }
+        val gear = txt("⚙", 28f, gold, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(4), dp(4), dp(4))
+            contentDescription = "Account Settings"
+            setOnClickListener { showAccountSettingsPage() }
+        }
+        row.addView(gear, LinearLayout.LayoutParams(dp(52), dp(48)))
+        add(row, 0)
+    }
+
+    private fun showAccountSettingsPage() {
+        page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(20), dp(22), dp(24))
+            setBackgroundColor(black)
+        }
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(page, android.view.ViewGroup.LayoutParams(-1, -1))
+        })
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(btn("← Back") { showPage() }, LinearLayout.LayoutParams(dp(105), -2))
+        top.addView(txt("ACCOUNT SETTINGS", 18f, gold, true).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        })
+        add(top, 2)
+        add(txt("Account security and email", 14f, Color.LTGRAY), 12)
+        add(btn("Reset Password") { showResetPasswordDialog() }, 16)
+        add(btn("Change Account Email") { showChangeEmailDialog() }, 10)
+        add(btn("Change Password") { showChangePasswordDialog() }, 10)
+        add(txt("Password reset email app mein New Password page kholega.", 13f, Color.LTGRAY), 14)
+    }
+
     private fun showSignUpPage() {
         page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -367,6 +430,7 @@ class AuthActivity : Activity() {
         head.addView(txt("MS EDITOR MEDIA HUB", 20f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
         })
+        addAuthSettingsGear()
         add(head, dp(18))
         add(txt("SIGN UP", 21f, gold, true), dp(24))
         val card = LinearLayout(this).apply {
@@ -428,6 +492,7 @@ class AuthActivity : Activity() {
         head.addView(txt("MS EDITOR MEDIA HUB", 20f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(10), 0, 0)
         })
+        addAuthSettingsGear()
         add(head, dp(18))
         add(txt("LOGIN", 21f, gold, true), dp(24))
         val card = LinearLayout(this).apply {
@@ -470,10 +535,44 @@ class AuthActivity : Activity() {
             .setPositiveButton("Send Reset Link") { _, _ ->
                 val mail = email.text.toString().trim()
                 if (!android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches()) email.error = "Valid email enter karein"
-                else authRequest("POST", "/auth/v1/recover", JSONObject().put("email", mail)) {
-                    toast("Agar email registered hai to reset link bhej diya gaya. Inbox aur Spam check karein.")
+                else {
+                    val redirect = URLEncoder.encode("msmediahub://password-reset", "UTF-8")
+                    authRequest("POST", "/auth/v1/recover?redirect_to=$redirect", JSONObject().put("email", mail)) {
+                        toast("Password reset email bhej diya gaya. Email link khol kar app mein naya password set karein.")
+                    }
                 }
             }.show()
+    }
+
+    private fun showPasswordRecoveryPage(recoveryToken: String) {
+        page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(22), dp(28), dp(22), dp(28))
+            setBackgroundColor(black)
+        }
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(page, android.view.ViewGroup.LayoutParams(-1, -1))
+        })
+        add(txt("SET NEW PASSWORD", 22f, gold, true), dp(20))
+        add(txt("Enter your new password below. This screen is inside MS Editor Media Hub.", 14f, Color.LTGRAY), 12)
+        val password = field("New password (8+ characters)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val confirm = field("Confirm new password", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        add(password, 20)
+        add(confirm, 10)
+        add(btn("UPDATE PASSWORD", true) {
+            val p = password.text.toString()
+            val q = confirm.text.toString()
+            if (p.length < 8) { password.error = "Password kam az kam 8 characters ka ho"; return@btn }
+            if (p != q) { confirm.error = "Passwords match nahi karte"; return@btn }
+            authRequest("PUT", "/auth/v1/user", JSONObject().put("password", p), {
+                getSharedPreferences("auth_session", MODE_PRIVATE).edit().remove("password_recovery_token").apply()
+                toast("Password successfully update ho gaya. Ab naye password se login karein.")
+                showLoginPage("")
+            }, authorizationToken = recoveryToken)
+        }, 18)
+        add(btn("Back to Login") { showLoginPage("") }, 10)
     }
 
     private fun showChangePasswordDialog() {
@@ -514,7 +613,7 @@ class AuthActivity : Activity() {
             }.show()
     }
 
-    private fun authRequest(http:String,path:String,body:JSONObject,done:(JSONObject)->Unit){
+    private fun authRequest(http:String,path:String,body:JSONObject,done:(JSONObject)->Unit,authorizationToken:String?=null){
         toast("Please wait...")
         worker.execute{
             val result=runCatching{
@@ -522,7 +621,7 @@ class AuthActivity : Activity() {
                 try{
                     c.requestMethod=http;c.connectTimeout=25000;c.readTimeout=25000
                     c.setRequestProperty("apikey",SupabaseConfig.SUPABASE_KEY);c.setRequestProperty("Content-Type","application/json")
-                    val sessionToken=getSharedPreferences("auth_session",MODE_PRIVATE).getString("access_token","").orEmpty()
+                    val sessionToken=authorizationToken ?: getSharedPreferences("auth_session",MODE_PRIVATE).getString("access_token","").orEmpty()
                     if(sessionToken.isNotBlank())c.setRequestProperty("Authorization","Bearer $sessionToken")
                     c.doOutput=true;c.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}
                     val code=c.responseCode;val stream=if(code in 200..299)c.inputStream else c.errorStream

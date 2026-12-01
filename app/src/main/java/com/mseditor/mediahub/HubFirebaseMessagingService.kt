@@ -82,10 +82,12 @@ class HubFirebaseMessagingService : FirebaseMessagingService() {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Direct messages",
+                "All notifications",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "New messages from MS Editor Media Hub users"
+                description = "Messages, login alerts, posts, and upload completion from MS Editor Media Hub"
+                enableVibration(true)
+                setShowBadge(true)
             }
             manager.createNotificationChannel(channel)
         }
@@ -107,5 +109,42 @@ class HubFirebaseMessagingService : FirebaseMessagingService() {
 
     companion object {
         private const val CHANNEL_ID = "ms_editor_direct_messages"
+
+        fun showLocalNotification(context: Context, title: String, body: String, notificationId: Int = System.currentTimeMillis().toInt()) {
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+            if (Build.VERSION.SDK_INT >= 33 &&
+                context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(NotificationChannel(
+                    CHANNEL_ID, "All notifications", NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Messages, login alerts, posts, and upload completion from MS Editor Media Hub"
+                    enableVibration(true)
+                    setShowBadge(true)
+                })
+            }
+            val intent = Intent(context, MainActivity::class.java).apply {
+                action = "com.mseditor.mediahub.OPEN_NOTIFICATION_PAGE"
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            val pending = PendingIntent.getActivity(
+                context, notificationId, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_message)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setContentIntent(pending)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .build()
+            try { NotificationManagerCompat.from(context).notify(notificationId, notification) }
+            catch (_: SecurityException) { }
+        }
     }
 }

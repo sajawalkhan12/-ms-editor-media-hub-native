@@ -179,7 +179,7 @@ object SupabaseClient {
     }
 
 
-    data class MediaComment(val id: String, val name: String, val text: String, val avatarPath: String = "")
+    data class MediaComment(val id: String, val name: String, val text: String, val avatarPath: String = "", val userId: String = "")
     data class EngagementSummary(val likes: Int, val likedByMe: Boolean, val comments: List<MediaComment>)
 
     private fun restRequest(method: String, path: String, body: String? = null): String {
@@ -220,12 +220,12 @@ object SupabaseClient {
                 for (i in 0 until likes.length()) {
                     if (likes.getJSONObject(i).optString("visitor_id") == visitorId) liked = true
                 }
-                val commentsJson = restRequest("GET", "media_comments?select=id,visitor_name,comment_text&media_id=eq.$id&order=created_at.asc")
+                val commentsJson = restRequest("GET", "media_comments?select=id,visitor_name,comment_text,user_id&media_id=eq.$id&order=created_at.asc")
                 val commentsArray = JSONArray(commentsJson)
                 val comments = mutableListOf<MediaComment>()
                 for (i in 0 until commentsArray.length()) {
                     val row = commentsArray.getJSONObject(i)
-                    comments.add(MediaComment(row.optString("id", ""), row.optString("visitor_name", "Visitor"), row.optString("comment_text", "")))
+                    comments.add(MediaComment(row.optString("id", ""), row.optString("visitor_name", "Visitor"), row.optString("comment_text", ""), userId = row.optString("user_id", "")))
                 }
                 val usernames = comments.map { it.name.trim().removePrefix("@") }
                     .filter { it.matches(Regex("[A-Za-z0-9_.]{3,30}")) }.distinct()
@@ -329,15 +329,31 @@ object SupabaseClient {
         }
     }
 
-    fun addComment(mediaId: String, visitorName: String, comment: String, callback: (Result<Unit>) -> Unit) {
+    fun deleteOwnComment(token: String, userId: String, commentId: String, callback: (Result<Unit>) -> Unit) {
         executor.execute {
             val result = runCatching {
+                require(token.isNotBlank() && userId.isNotBlank() && commentId.isNotBlank()) { "Login ya comment ID nahi mili." }
+                val id = URLEncoder.encode(commentId, "UTF-8")
+                val uid = URLEncoder.encode(userId, "UTF-8")
+                val response = profileRequest(token, "DELETE", "media_comments?id=eq.$id&user_id=eq.$uid", prefer = "return=representation")
+                require(JSONArray(response).length() > 0) { "Sirf apna comment delete kar sakte hain." }
+                Unit
+            }
+            mainHandler.post { callback(result) }
+        }
+    }
+
+    fun addComment(mediaId: String, visitorName: String, comment: String, token: String, userId: String, callback: (Result<Unit>) -> Unit) {
+        executor.execute {
+            val result = runCatching {
+                require(token.isNotBlank() && userId.isNotBlank()) { "Login session nahi mili." }
                 val body = JSONObject()
                     .put("media_id", mediaId)
                     .put("visitor_name", visitorName.take(60))
                     .put("comment_text", comment.take(1000))
+                    .put("user_id", userId)
                     .toString()
-                restRequest("POST", "media_comments", body)
+                profileRequest(token, "POST", "media_comments", body, prefer = "return=minimal")
                 Unit
             }
             mainHandler.post { callback(result) }
@@ -1297,6 +1313,20 @@ object SupabaseClient {
                 val rows = JSONArray(response)
                 require(rows.length() > 0) { "Message save hua lekin ID return nahi hui." }
                 rows.getJSONObject(0).optString("id").also { require(it.isNotBlank()) }
+            }
+            mainHandler.post { callback(result) }
+        }
+    }
+
+    fun deleteOwnInboxMessage(token: String, userId: String, messageId: String, callback: (Result<Unit>) -> Unit) {
+        executor.execute {
+            val result = runCatching {
+                require(token.isNotBlank() && userId.isNotBlank() && messageId.isNotBlank()) { "Login ya message ID nahi mili." }
+                val id = URLEncoder.encode(messageId, "UTF-8")
+                val uid = URLEncoder.encode(userId, "UTF-8")
+                val response = profileRequest(token, "DELETE", "messages?id=eq.$id&sender_id=eq.$uid", prefer = "return=representation")
+                require(JSONArray(response).length() > 0) { "Sirf apna bheja hua message delete kar sakte hain." }
+                Unit
             }
             mainHandler.post { callback(result) }
         }

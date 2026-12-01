@@ -126,39 +126,67 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun openNotificationPermissionSettings() {
-        if (android.os.Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            val settings = getSharedPreferences("app_settings", MODE_PRIVATE)
-            val alreadyRequested = settings.getBoolean("notifications_permission_requested", false)
-            if (alreadyRequested && !shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)) {
-                startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                    putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
-                })
-            } else {
-                settings.edit().putBoolean("notifications_permission_requested", true).apply()
-                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7402)
-            }
-            return
+    private fun launchNotificationSettingsSafely() {
+        val appNotificationsIntent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
         }
-        val manager = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-        val channelOff = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
-            manager.getNotificationChannel("ms_editor_direct_messages")?.importance == android.app.NotificationManager.IMPORTANCE_NONE
-        if (!androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() || channelOff) {
-            startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
-            })
-        } else {
-            androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("Notifications are enabled")
-                .setMessage("Phone notifications already allowed. Aap yahan se notification categories, sound aur lock-screen display manage kar sakte hain.")
-                .setPositiveButton("Notification Settings") { _, _ ->
-                    startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                        putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
-                    })
+        try {
+            if (appNotificationsIntent.resolveActivity(packageManager) != null) {
+                startActivity(appNotificationsIntent)
+                return
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("MSMediaHubNotifications", "App notification settings unavailable", error)
+        }
+
+        val appDetailsIntent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = android.net.Uri.parse("package:$packageName")
+        }
+        try {
+            if (appDetailsIntent.resolveActivity(packageManager) != null) {
+                startActivity(appDetailsIntent)
+            } else {
+                Toast.makeText(this, "Phone Settings mein Apps > MS Editor Media Hub > Notifications kholein.", Toast.LENGTH_LONG).show()
+            }
+        } catch (error: Exception) {
+            android.util.Log.e("MSMediaHubNotifications", "Could not open notification settings", error)
+            Toast.makeText(this, "Notification settings nahi khul sakin. Phone Settings se app notifications allow karein.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun openNotificationPermissionSettings() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                val settings = getSharedPreferences("app_settings", MODE_PRIVATE)
+                val alreadyRequested = settings.getBoolean("notifications_permission_requested", false)
+                if (alreadyRequested && !shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)) {
+                    launchNotificationSettingsSafely()
+                } else {
+                    settings.edit().putBoolean("notifications_permission_requested", true).apply()
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7402)
                 }
-                .setNegativeButton("OK", null)
-                .show()
+                return
+            }
+
+            val manager = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            val channelOff = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+                manager.getNotificationChannel("ms_editor_direct_messages")?.importance == android.app.NotificationManager.IMPORTANCE_NONE
+            if (!androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() || channelOff) {
+                launchNotificationSettingsSafely()
+            } else {
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("Notifications are enabled")
+                    .setMessage("Phone notifications already allowed. Aap yahan se notification categories, sound aur lock-screen display manage kar sakte hain.")
+                    .setPositiveButton("Notification Settings") { _, _ ->
+                        launchNotificationSettingsSafely()
+                    }
+                    .setNegativeButton("OK", null)
+                    .show()
+            }
+        } catch (error: Exception) {
+            android.util.Log.e("MSMediaHubNotifications", "Notification setting action failed", error)
+            Toast.makeText(this, "Notification setting open nahi hui. Phone Settings se notifications manage karein.", Toast.LENGTH_LONG).show()
         }
     }
 

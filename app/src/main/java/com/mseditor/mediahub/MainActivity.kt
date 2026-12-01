@@ -3302,6 +3302,16 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
         val scroll = ScrollView(this).apply { addView(messages); isFillViewport = true }
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
 
+        val attachmentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        attachmentRow.addView(actionButton("＋ Image") { pickChatAttachment("image") }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(6) })
+        attachmentRow.addView(actionButton("＋ Video") { pickChatAttachment("video") }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        page.addView(attachmentRow, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
+        val uploadStatus = text("", 12f, gold).apply { visibility = View.GONE; setPadding(dp(3), dp(4), dp(3), dp(2)) }
+        chatAttachmentStatus = uploadStatus
+        val uploadProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = 0; visibility = View.GONE }
+        chatAttachmentProgress = uploadProgress
+        page.addView(uploadStatus, LinearLayout.LayoutParams(-1, -2))
+        page.addView(uploadProgress, LinearLayout.LayoutParams(-1, dp(5)))
         val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val input = EditText(this).apply {
             hint = "Message..."

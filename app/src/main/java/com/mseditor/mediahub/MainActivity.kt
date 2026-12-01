@@ -2178,7 +2178,9 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
     }
 
     private fun refreshCurrentFeedAfterUserPostChange() {
-        SupabaseClient.getMediaItems { result ->
+        val token = if (isProfileVisible) getSharedPreferences("auth_session", MODE_PRIVATE)
+            .getString("access_token", null) else null
+        SupabaseClient.getMediaItems(token) { result ->
             if (isFinishing || isDestroyed) return@getMediaItems
             result.onSuccess { items ->
                 allMediaItems = items
@@ -2197,13 +2199,72 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
         val prefs = getSharedPreferences("auth_session", MODE_PRIVATE)
         val token = prefs.getString("access_token", "").orEmpty()
         val userId = prefs.getString("user_id", "").orEmpty()
-        if (token.isBlank() || userId != item.createdBy) {
-            Toast.makeText(this, "Sirf apni post edit kar sakte hain.", Toast.LENGTH_LONG).show()
+        if (token.isBlank() || userId.isBlank() || userId != item.createdBy) {
+            Toast.makeText(this, "Sirf apni post manage kar sakte hain.", Toast.LENGTH_LONG).show()
             return
         }
         android.app.AlertDialog.Builder(this)
             .setTitle("Your Post")
-            .setItems(arrayOf("✏ Edit Post")) { _, _ -> editUserPost(item, token, userId) }
+            .setItems(arrayOf(
+                "✏ Edit Post",
+                "🌐 Publish (Public)",
+                "🔒 Private",
+                "🗑 Delete Post"
+            )) { _, which ->
+                when (which) {
+                    0 -> editUserPost(item, token, userId)
+                    1 -> changeUserPostVisibility(item, token, userId, "public")
+                    2 -> changeUserPostVisibility(item, token, userId, "private")
+                    3 -> confirmDeleteUserPost(item, token, userId)
+                }
+            }
+            .show()
+    }
+
+    private fun changeUserPostVisibility(item: MediaItem, token: String, userId: String, visibility: String) {
+        if (item.visibility == visibility) {
+            Toast.makeText(this, if (visibility == "public") "Post pehle se public hai." else "Post pehle se private hai.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val applyChange = {
+            SupabaseClient.updateUserPostVisibility(token, userId, item, visibility) { result ->
+                if (isFinishing || isDestroyed) return@updateUserPostVisibility
+                result.onSuccess {
+                    Toast.makeText(this, if (visibility == "public") "Post publish ho gayi." else "Post private ho gayi.", Toast.LENGTH_SHORT).show()
+                    refreshCurrentFeedAfterUserPostChange()
+                }.onFailure { error ->
+                    Toast.makeText(this, "Privacy change nahi hui: ${error.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        if (visibility == "private" && item.storagePath.isBlank() && item.externalUrl.isNotBlank()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Make post private?")
+                .setMessage("Post app ke public feed se hide ho jayegi. Lekin pasted external link apni original website par public reh sakta hai.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Make Private") { _, _ -> applyChange() }
+                .show()
+        } else {
+            applyChange()
+        }
+    }
+
+    private fun confirmDeleteUserPost(item: MediaItem, token: String, userId: String) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Delete your post?")
+            .setMessage("Yeh aapki post app aur website se delete hogi. Is action ko undo nahi kiya ja sakta.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                SupabaseClient.deleteUserPost(token, userId, item) { result ->
+                    if (isFinishing || isDestroyed) return@deleteUserPost
+                    result.onSuccess {
+                        Toast.makeText(this, "Aapki post delete ho gayi.", Toast.LENGTH_SHORT).show()
+                        refreshCurrentFeedAfterUserPostChange()
+                    }.onFailure { error ->
+                        Toast.makeText(this, "Post delete nahi hui: ${error.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
             .show()
     }
 

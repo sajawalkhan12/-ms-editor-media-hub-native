@@ -40,10 +40,8 @@ class HelpSupportActivity : Activity() {
   header.addView(button("← Back"){finish()},LinearLayout.LayoutParams(dp(82),dp(44)));header.addView(label("HELP & SUPPORT",18f,emerald,true),LinearLayout.LayoutParams(0,-2,1f));page.addView(header)
   val tools=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8))}
   tools.addView(label("Account & Support",16f,gold,true).apply{setPadding(0,dp(3),0,dp(8))})
-  val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-  row.addView(button("Reset Password"){resetPassword()},LinearLayout.LayoutParams(0,dp(48),1f).apply{rightMargin=dp(4)})
-  row.addView(button("Change Password"){changePassword()},LinearLayout.LayoutParams(0,dp(48),1f).apply{leftMargin=dp(4)})
-  tools.addView(row);tools.addView(button("Change Account Email"){changeEmail()},LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(8)});page.addView(tools)
+  tools.addView(button("Password Reset / Change"){resetPassword()},LinearLayout.LayoutParams(-1,dp(48)))
+  tools.addView(button("Change Account Email"){changeEmail()},LinearLayout.LayoutParams(-1,dp(48)).apply{topMargin=dp(8)});page.addView(tools)
   val chatTitleRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(16),dp(8),dp(12),dp(8))};chatTitleRow.addView(label("AI Help Chat",17f,gold,true),LinearLayout.LayoutParams(0,-2,1f));chatTitleRow.addView(button("Copy Chat"){copyAllChat()},LinearLayout.LayoutParams(-2,dp(40)));page.addView(chatTitleRow)
   chatScroll=ScrollView(this).apply{isFillViewport=true};messagesView=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(8))};chatScroll.addView(messagesView);page.addView(chatScroll,LinearLayout.LayoutParams(-1,0,1f))
   val bottom=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(12),dp(8),dp(12),dp(12));setBackgroundColor(panel)}
@@ -86,7 +84,7 @@ class HelpSupportActivity : Activity() {
  }
  private fun resetPassword(){
   val f=EditText(this).apply{hint="Account email";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;setTextColor(white);setHintTextColor(Color.LTGRAY);background=bg(panel,emerald);setPadding(dp(12),dp(12),dp(12),dp(12))}
-  AlertDialog.Builder(this).setTitle("Reset Password").setMessage("Password reset link email par bheja jayega.").setView(f).setNegativeButton("Cancel",null).setPositiveButton("Send Reset Link"){_,_->val email=f.text.toString().trim();if(!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches())Toast.makeText(this,"Valid email enter karein.",Toast.LENGTH_SHORT).show()else authRequest("POST","/auth/v1/recover",JSONObject().put("email",email),""){Toast.makeText(this,"Agar email registered hai to reset link bhej diya jayega.",Toast.LENGTH_LONG).show()}}.show()
+  AlertDialog.Builder(this).setTitle("Reset Password").setMessage("Password reset link email par bheja jayega.").setView(f).setNegativeButton("Cancel",null).setPositiveButton("Send Reset Link"){_,_->val email=f.text.toString().trim();if(!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches())Toast.makeText(this,"Valid email enter karein.",Toast.LENGTH_SHORT).show()else {val redirect=java.net.URLEncoder.encode("msmediahub://password-reset","UTF-8");authRequest("POST","/auth/v1/recover?redirect_to=$redirect",JSONObject().put("email",email),""){Toast.makeText(this,"Password reset/change email bhej diya. Email link app mein New Password page kholega.",Toast.LENGTH_LONG).show()}}}.show()
  }
  private fun changeEmail(){
   val f=EditText(this).apply{hint="New email address";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;setTextColor(white);setHintTextColor(Color.LTGRAY);background=bg(panel,emerald);setPadding(dp(12),dp(12),dp(12),dp(12))}

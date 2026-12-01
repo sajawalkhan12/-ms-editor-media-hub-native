@@ -407,6 +407,7 @@ class AuthActivity : Activity() {
         }, 16)
         page = oldPage
         add(btn("Already have an account? LOGIN") { showLoginPage("") }, 14)
+        addAccountAccessOptions()
     }
 
     private fun showLoginPage(prefillEmail: String) {
@@ -448,6 +449,68 @@ class AuthActivity : Activity() {
         }, 16)
         page = oldPage
         add(btn("New user? SIGN UP") { showSignUpPage() }, 14)
+        addAccountAccessOptions()
+    }
+
+
+    private fun addAccountAccessOptions() {
+        add(txt("ACCOUNT ACCESS", 14f, gold, true), 14)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(btn("Reset Password") { showResetPasswordDialog() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(4) })
+        row.addView(btn("Change Password") { showChangePasswordDialog() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(4) })
+        add(row, 8)
+        add(btn("Change Account Email") { showChangeEmailDialog() }, 8)
+    }
+
+    private fun showResetPasswordDialog() {
+        val email = field("Registered email", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        AlertDialog.Builder(this).setTitle("Reset Password").setMessage("Password reset link registered email par bheja jayega.")
+            .setView(email).setNegativeButton("Cancel", null)
+            .setPositiveButton("Send Reset Link") { _, _ ->
+                val mail = email.text.toString().trim()
+                if (!android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches()) email.error = "Valid email enter karein"
+                else authRequest("POST", "/auth/v1/recover", JSONObject().put("email", mail)) {
+                    toast("Agar email registered hai to reset link bhej diya gaya. Inbox aur Spam check karein.")
+                }
+            }.show()
+    }
+
+    private fun showChangePasswordDialog() {
+        val token = getSharedPreferences("auth_session", MODE_PRIVATE).getString("access_token", "").orEmpty()
+        if (token.isBlank()) {
+            AlertDialog.Builder(this).setTitle("Change Password")
+                .setMessage("Sign in ke baad Help & Support mein Change Password use karein. Signed out hain to Reset Password ka email link use karein.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Reset Password") { _, _ -> showResetPasswordDialog() }.show()
+            return
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4), dp(4), dp(4), dp(4)) }
+        val password = field("New password (8+ characters)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val confirm = field("Confirm new password", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        box.addView(password)
+        box.addView(confirm, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        AlertDialog.Builder(this).setTitle("Change Password").setView(box).setNegativeButton("Cancel", null)
+            .setPositiveButton("Update Password") { _, _ ->
+                if (password.text.length < 8 || password.text.toString() != confirm.text.toString()) toast("Password 8+ characters ka ho aur dono match karein.")
+                else authRequest("PUT", "/auth/v1/user", JSONObject().put("password", password.text.toString())) { toast("Password update request successful.") }
+            }.show()
+    }
+
+    private fun showChangeEmailDialog() {
+        val token = getSharedPreferences("auth_session", MODE_PRIVATE).getString("access_token", "").orEmpty()
+        if (token.isBlank()) {
+            AlertDialog.Builder(this).setTitle("Change Account Email")
+                .setMessage("Email change karne ke liye sign in zaroori hai. Sign in ke baad Help & Support > Change Account Email use karein.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Go to Login") { _, _ -> showLoginPage("") }.show()
+            return
+        }
+        val email = field("New email address", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        AlertDialog.Builder(this).setTitle("Change Account Email").setMessage("Naye email par verification instructions aa sakti hain.")
+            .setView(email).setNegativeButton("Cancel", null)
+            .setPositiveButton("Request Change") { _, _ ->
+                val mail = email.text.toString().trim()
+                if (!android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches()) email.error = "Valid email enter karein"
+                else authRequest("PUT", "/auth/v1/user", JSONObject().put("email", mail)) { toast("Email change request bhej di. Verification email check karein.") }
+            }.show()
     }
 
     private fun authRequest(http:String,path:String,body:JSONObject,done:(JSONObject)->Unit){
@@ -458,6 +521,8 @@ class AuthActivity : Activity() {
                 try{
                     c.requestMethod=http;c.connectTimeout=25000;c.readTimeout=25000
                     c.setRequestProperty("apikey",SupabaseConfig.SUPABASE_KEY);c.setRequestProperty("Content-Type","application/json")
+                    val sessionToken=getSharedPreferences("auth_session",MODE_PRIVATE).getString("access_token","").orEmpty()
+                    if(sessionToken.isNotBlank())c.setRequestProperty("Authorization","Bearer $sessionToken")
                     c.doOutput=true;c.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}
                     val code=c.responseCode;val stream=if(code in 200..299)c.inputStream else c.errorStream
                     val raw=stream?.bufferedReader()?.use{it.readText()}?:"{}"

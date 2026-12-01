@@ -628,8 +628,8 @@ class MainActivity : Activity() {
         item("Privacy Policy", "App data aur privacy information") { showPolicyPage() }
         item("About MS Editor Media Hub", "App version aur information") { showAboutPage() }
         item("Website", "MS Editor Media Hub website open karein") { openAdminWebsite("Website") }
-        item("Help & Support", "App help aur support ke liye") {
-            showInfoPage("Help & Support", "MS Editor Media Hub Help & Support\n\nAapko app use karne, account, posts, ya kisi feature mein madad chahiye?\n\nReal AI Help Chat yahan jald add kiya jayega.")
+        item("Help & Support", "AI Help Chat, screenshot aur account support") {
+            startActivity(Intent(this, HelpSupportActivity::class.java))
         }
 
         val scroll = ScrollView(this).apply {

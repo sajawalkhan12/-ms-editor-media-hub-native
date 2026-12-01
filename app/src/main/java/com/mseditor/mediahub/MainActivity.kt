@@ -2198,29 +2198,13 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
         val token = prefs.getString("access_token", "").orEmpty()
         val userId = prefs.getString("user_id", "").orEmpty()
         if (token.isBlank() || userId != item.createdBy) {
-            Toast.makeText(this, "Sirf apni post edit ya delete kar sakte hain.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Sirf apni post edit kar sakte hain.", Toast.LENGTH_LONG).show()
             return
         }
         android.app.AlertDialog.Builder(this)
             .setTitle("Your Post")
-            .setItems(arrayOf("✏ Edit Post", "🗑 Delete Post")) { _, which ->
-                if (which == 0) editUserPost(item, token, userId)
-                else android.app.AlertDialog.Builder(this)
-                    .setTitle("Delete post?")
-                    .setMessage("Yeh post permanently delete ho jayegi. Kya aap sure hain?")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Delete") { _, _ ->
-                        SupabaseClient.deleteUserPost(token, userId, item) { result ->
-                            if (isFinishing || isDestroyed) return@deleteUserPost
-                            result.onSuccess {
-                                refreshCurrentFeedAfterUserPostChange()
-                                Toast.makeText(this, "Aapki post delete ho gayi.", Toast.LENGTH_SHORT).show()
-                            }.onFailure { error ->
-                                Toast.makeText(this, "Delete failed: ${error.message}", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    }.show()
-            }.show()
+            .setItems(arrayOf("✏ Edit Post")) { _, _ -> editUserPost(item, token, userId) }
+            .show()
     }
 
     private fun editUserPost(item: MediaItem, token: String, userId: String) {
@@ -3166,6 +3150,25 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
                             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(9), 0, 0, 0) }
                             details.addView(text("@"+comment.name.trim().removePrefix("@"), 13f, emerald, true))
                             details.addView(text(comment.text, 14f, white))
+                            if (token.isNotBlank() && userId.isNotBlank() && comment.userId == userId) {
+                                details.addView(actionButton("🗑 Delete my comment") {
+                                    android.app.AlertDialog.Builder(this)
+                                        .setTitle("Delete comment?")
+                                        .setMessage("Yeh aapka apna comment hai. Delete kar dein?")
+                                        .setNegativeButton("Cancel", null)
+                                        .setPositiveButton("Delete") { _, _ ->
+                                            SupabaseClient.deleteOwnComment(token, userId, comment.id) { deleted ->
+                                                if (isFinishing || isDestroyed) return@deleteOwnComment
+                                                deleted.onSuccess {
+                                                    refreshComments()
+                                                    Toast.makeText(this, "Aapka comment delete ho gaya.", Toast.LENGTH_SHORT).show()
+                                                }.onFailure { error ->
+                                                    Toast.makeText(this, "Comment delete nahi hua: ${error.message}", Toast.LENGTH_LONG).show()
+                                                }
+                                            }
+                                        }.show()
+                                }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(5) })
+                            }
                             row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
                             commentList.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
                         }
@@ -3194,7 +3197,7 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
             SupabaseClient.getUserProfile(token, userId) { profileResult ->
                 profileResult.onSuccess { profile ->
                     val username = profile.username.trim().removePrefix("@").ifBlank { "user" }
-                    SupabaseClient.addComment(item.id, username, commentText) { saved ->
+                    SupabaseClient.addComment(item.id, username, commentText, token, userId) { saved ->
                         postComment.isEnabled = true
                         saved.onSuccess {
                             commentField.text.clear()
@@ -3592,6 +3595,25 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
                         val detail = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(7), 0, dp(7), 0) }
                         detail.addView(text("@${if (mine) myUsername else username.removePrefix("@")}", 11f, gold, true))
                         addInboxMessageContent(detail, message.message, mine)
+                        if (mine) {
+                            detail.addView(actionButton("🗑 Delete message") {
+                                android.app.AlertDialog.Builder(this)
+                                    .setTitle("Delete message?")
+                                    .setMessage("Yeh aapka bheja hua message hai. Delete kar dein?")
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Delete") { _, _ ->
+                                        SupabaseClient.deleteOwnInboxMessage(token, uid, message.id) { deleted ->
+                                            if (isFinishing || isDestroyed || activeChatUserId != other) return@deleteOwnInboxMessage
+                                            deleted.onSuccess {
+                                                loadMessages()
+                                                Toast.makeText(this, "Aapka message delete ho gaya.", Toast.LENGTH_SHORT).show()
+                                            }.onFailure { error ->
+                                                Toast.makeText(this, "Message delete nahi hua: ${error.message}", Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    }.show()
+                            }, LinearLayout.LayoutParams(dp(190), dp(38)).apply { topMargin = dp(5) })
+                        }
                         if (mine) {
                             row.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
                             row.addView(photo, LinearLayout.LayoutParams(dp(34), dp(34)))

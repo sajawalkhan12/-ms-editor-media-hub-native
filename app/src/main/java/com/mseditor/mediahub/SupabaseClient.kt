@@ -642,6 +642,106 @@ object SupabaseClient {
         }
     }
 
+    fun updateUserPostVisibility(
+        token: String,
+        userId: String,
+        item: MediaItem,
+        visibility: String,
+        callback: (Result<Unit>) -> Unit
+    ) {
+        executor.execute {
+            val result = runCatching {
+                require(token.isNotBlank() && userId.isNotBlank()) { "Login session nahi mili." }
+                require(item.id.isNotBlank() && item.createdBy == userId) { "Yeh post aapke account ki nahi hai." }
+                require(visibility == "public" || visibility == "private") { "Privacy option sahi nahi hai." }
+                if (item.visibility == visibility) {
+                    Unit
+                } else {
+                    val oldPath = item.storagePath
+                    var sourceBucket = ""
+                    var sourceKey = ""
+                    var destinationBucket = ""
+                    var destinationKey = ""
+                    var newPath = oldPath
+
+                    when {
+                        oldPath.startsWith("user-posts/$userId/") && visibility == "private" -> {
+                            sourceBucket = "media"
+                            sourceKey = oldPath
+                            destinationBucket = "private-user-posts"
+                            destinationKey = "$userId/${oldPath.removePrefix("user-posts/$userId/")}"
+                            newPath = "private-user-posts/$destinationKey"
+                        }
+                        oldPath.startsWith("private-user-posts/$userId/") && visibility == "public" -> {
+                            sourceBucket = "private-user-posts"
+                            sourceKey = oldPath.removePrefix("private-user-posts/")
+                            destinationBucket = "media"
+                            destinationKey = "user-posts/$userId/${oldPath.removePrefix("private-user-posts/$userId/")}"
+                            newPath = destinationKey
+                        }
+                        oldPath.isBlank() && item.externalUrl.isNotBlank() -> {
+                            // Linked media cannot be made private at its original host.
+                            // The media_items RLS policy hides the record from other app users.
+                        }
+                        else -> throw Exception("Is post ka storage path publish/private switch ke liye supported nahi hai.")
+                    }
+
+                    var moved = false
+                    if (sourceBucket.isNotBlank()) {
+                        val moveBody = JSONObject()
+                            .put("bucketId", sourceBucket)
+                            .put("sourceKey", sourceKey)
+                            .put("destinationBucket", destinationBucket)
+                            .put("destinationKey", destinationKey)
+                            .toString()
+                        profileRequest(token, "POST", "object/move", moveBody, storage = true)
+                        moved = true
+                    }
+
+                    try {
+                        val id = URLEncoder.encode(item.id, "UTF-8")
+                        val updateBody = JSONObject()
+                            .put("visibility", visibility)
+                            .put("storage_path", newPath)
+                            .toString()
+                        val updatedRows = JSONArray(
+                            profileRequest(
+                                token,
+                                "PATCH",
+                                "media_items?id=eq.$id&created_by=eq.$userId",
+                                updateBody,
+                                prefer = "return=representation"
+                            )
+                        )
+                        if (updatedRows.length() == 0) {
+                            throw Exception("Post update nahi hui. Ownership ya permission check karein.")
+                        }
+                    } catch (error: Exception) {
+                        if (moved) {
+                            val rollbackBody = JSONObject()
+                                .put("bucketId", destinationBucket)
+                                .put("sourceKey", destinationKey)
+                                .put("destinationBucket", sourceBucket)
+                                .put("destinationKey", sourceKey)
+                                .toString()
+                            try {
+                                profileRequest(token, "POST", "object/move", rollbackBody, storage = true)
+                            } catch (rollbackError: Exception) {
+                                throw Exception(
+                                    "Post privacy update fail hui aur media rollback bhi fail hua: ${rollbackError.message}",
+                                    error
+                                )
+                            }
+                        }
+                        throw error
+                    }
+                    Unit
+                }
+            }
+            mainHandler.post { callback(result) }
+        }
+    }
+
     fun deleteUserPost(token: String, userId: String, item: MediaItem, callback: (Result<Unit>) -> Unit) {
         executor.execute {
             val result = runCatching {

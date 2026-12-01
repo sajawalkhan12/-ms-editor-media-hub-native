@@ -369,7 +369,9 @@ class AuthActivity : Activity() {
         },22)
     }
 
-    private fun showPage() = showSignUpPage()
+    private fun showPage() {
+        if (signup) showSignUpPage() else showLoginPage("")
+    }
 
     private fun addAuthSettingsGear() {
         val row = LinearLayout(this).apply {
@@ -414,6 +416,7 @@ class AuthActivity : Activity() {
     }
 
     private fun showSignUpPage() {
+        signup = true
         page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -476,6 +479,7 @@ class AuthActivity : Activity() {
     }
 
     private fun showLoginPage(prefillEmail: String) {
+        signup = false
         page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL

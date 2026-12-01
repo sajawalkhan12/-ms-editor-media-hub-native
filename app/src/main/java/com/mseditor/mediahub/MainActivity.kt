@@ -440,6 +440,9 @@ class MainActivity : Activity() {
 
         content.addView(postsContainer)
 
+        // A functional creation tool is prominently available to reviewers and users.
+        content.addView(createCreatorStudioCard(), 0)
+
         // Category tiles are created only after media has loaded, so counts are accurate.
 
         search.addTextChangedListener(object : TextWatcher {
@@ -598,6 +601,9 @@ class MainActivity : Activity() {
             })
         }
 
+        section("CREATOR TOOLS")
+        item("Creator Studio", "Prompt builder, storyboard and social caption tools") { showCreatorStudio() }
+
         section("CATEGORIES")
         categories.forEach { category ->
             item(category) {
@@ -636,7 +642,7 @@ class MainActivity : Activity() {
         val versionName = packageInfo.versionName ?: "Unknown"
         val versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
         showInfoPage("About MS Editor Media Hub",
-            "MS Editor Media Hub\n\nVersion: $versionName ($versionCode)\n\nPackage: $packageName\n\nThis app provides media browsing, user profiles, posts, comments, messaging and notification features.")
+            "MS Editor Media Hub\n\nVersion: $versionName ($versionCode)\n\nPackage: $packageName\n\nThis app provides media browsing, user profiles, posts, comments, messaging and notification features. Creator Studio includes AI video and image prompt builders, a 3-scene storyboard tool, a social caption and hashtag helper, and on-device saved drafts.")
     }
 
     private fun showPolicyPage() {
@@ -2579,6 +2585,222 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
         }
 
         dialog.show()
+    }
+
+    private fun createCreatorStudioCard(): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            background = rounded(panel, gold)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showCreatorStudio() }
+        }
+        card.addView(text("CREATOR STUDIO", 17f, gold, true))
+        card.addView(text("Create AI prompts, 3-scene storyboards and social captions", 13f, white).apply {
+            setPadding(0, dp(5), 0, dp(9))
+        })
+        card.addView(actionButton("Open Creator Studio  →") { showCreatorStudio() })
+        card.layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(14)
+        }
+        return card
+    }
+
+    private fun showCreatorStudio() {
+        releaseMediaPlayers()
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(black)
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setBackgroundColor(panel)
+        }
+        header.addView(actionButton("← Home") { showHome() }, LinearLayout.LayoutParams(dp(90), dp(44)))
+        header.addView(text("Creator Studio", 20f, emerald, true).apply {
+            setPadding(dp(12), 0, 0, 0)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(text("Drafts", 13f, gold, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(10), dp(4), dp(10))
+            setOnClickListener { showCreatorDrafts() }
+        })
+        page.addView(header)
+
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(22))
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(form)
+        }
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        form.addView(text("Create original content with guided tools", 15f, white, true))
+        form.addView(text("Choose a tool, enter your idea and generate an editable result. Everything runs locally in this screen.", 13f, Color.LTGRAY).apply {
+            setPadding(0, dp(5), 0, dp(12))
+        })
+
+        fun field(label: String, hint: String, multiline: Boolean = false): EditText {
+            form.addView(text(label, 13f, gold, true).apply { setPadding(0, dp(8), 0, dp(5)) })
+            return EditText(this).apply {
+                this.hint = hint
+                textSize = 15f
+                setTextColor(white)
+                setHintTextColor(Color.LTGRAY)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = rounded(panel, emerald)
+                if (multiline) {
+                    minLines = 2
+                    maxLines = 4
+                    gravity = Gravity.TOP
+                } else setSingleLine(true)
+                form.addView(this, LinearLayout.LayoutParams(-1, if (multiline) dp(92) else dp(48)))
+            }
+        }
+        fun spinner(label: String, options: List<String>): Spinner {
+            form.addView(text(label, 13f, gold, true).apply { setPadding(0, dp(8), 0, dp(5)) })
+            return Spinner(this).apply {
+                adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, options)
+                background = rounded(panel, emerald)
+                form.addView(this, LinearLayout.LayoutParams(-1, dp(48)))
+            }
+        }
+
+        val tool = spinner("Creation Tool", listOf(
+            "AI Video Prompt", "AI Image Prompt", "3-Scene Storyboard", "Social Caption & Hashtags"
+        ))
+        val subject = field("Subject / Topic", "Example: a young creator in a green garden")
+        val action = field("Action / Main Idea", "What happens or what should be shown?", true)
+        val setting = field("Scene / Location", "Example: peaceful garden at golden hour")
+        val camera = spinner("Camera Movement", listOf(
+            "Slow cinematic push-in", "Smooth tracking shot", "Wide establishing shot", "Orbit around subject", "Locked tripod shot", "Handheld documentary"
+        ))
+        val lighting = spinner("Lighting", listOf(
+            "Warm golden-hour light", "Soft natural daylight", "Dramatic low-key light", "Neon night lighting", "Bright studio lighting"
+        ))
+        val style = spinner("Visual Style", listOf(
+            "Photorealistic cinematic", "Documentary realism", "Stylized 3D animation", "Clean editorial", "Dreamlike fantasy"
+        ))
+        val ratio = spinner("Aspect Ratio", listOf("9:16 vertical", "16:9 widescreen", "1:1 square"))
+
+        val outputTitle = text("Your Result", 16f, emerald, true).apply {
+            setPadding(0, dp(16), 0, dp(6))
+        }
+        form.addView(outputTitle)
+        val output = EditText(this).apply {
+            hint = "Generated content will appear here. You can edit it before copying or saving."
+            textSize = 14f
+            setTextColor(white)
+            setHintTextColor(Color.LTGRAY)
+            minLines = 5
+            maxLines = 12
+            gravity = Gravity.TOP
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(panel, gold)
+        }
+        form.addView(output, LinearLayout.LayoutParams(-1, dp(190)))
+
+        form.addView(actionButton("Generate Result") {
+            val topic = subject.text.toString().trim()
+            if (topic.isBlank()) {
+                subject.error = "Please enter a subject or topic"
+                subject.requestFocus()
+                return@actionButton
+            }
+            val mainAction = action.text.toString().trim().ifBlank { "Show the subject clearly and naturally" }
+            val place = setting.text.toString().trim().ifBlank { "a visually interesting real-world setting" }
+            val cameraText = camera.selectedItem.toString()
+            val lightText = lighting.selectedItem.toString()
+            val styleText = style.selectedItem.toString()
+            val ratioText = ratio.selectedItem.toString()
+            val result = when (tool.selectedItemPosition) {
+                0 -> "AI VIDEO PROMPT\nSubject: $topic.\nAction: $mainAction.\nLocation: $place.\nCamera: $cameraText.\nLighting: $lightText.\nStyle: $styleText.\nFormat: $ratioText.\nKeep the subject consistent throughout the shot, use natural motion and realistic proportions, maintain a coherent background, and avoid sudden cuts, duplicate subjects or visual distortion."
+                1 -> "AI IMAGE PROMPT\nCreate a $styleText image featuring $topic.\nComposition: $mainAction.\nEnvironment: $place.\nCamera framing: $cameraText.\nLighting: $lightText.\nAspect ratio: $ratioText.\nUse clear subject separation, detailed textures, balanced composition and natural anatomy."
+                2 -> "3-SCENE STORYBOARD\nTopic: $topic\nSetting: $place\n\nSCENE 1 (0–3 seconds) — Establishing shot: introduce $topic and the environment. Camera: $cameraText. Lighting: $lightText.\n\nSCENE 2 (3–6 seconds) — Main action: $mainAction. Keep the subject and visual style consistent.\n\nSCENE 3 (6–9 seconds) — Closing shot: finish the action with a clear visual ending and a smooth camera settle. Style: $styleText. Format: $ratioText."
+                else -> {
+                    val tags = ("$topic $mainAction").lowercase()
+                        .split(Regex("[^a-z0-9]+"))
+                        .filter { it.length > 2 }
+                        .distinct()
+                        .take(8)
+                        .joinToString(" ") { "#$it" }
+                    "CAPTION\n$topic — $mainAction\n\nHASHTAGS\n${tags.ifBlank { "#creator #content #creative" }}\n\nSuggested format: $ratioText"
+                }
+            }
+            output.setText(result)
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        form.addView(actionButton("Copy Result") {
+            val result = output.text.toString().trim()
+            if (result.isBlank()) {
+                Toast.makeText(this, "Pehle result generate karein.", Toast.LENGTH_SHORT).show()
+            } else {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Creator Studio", result))
+                Toast.makeText(this, "Result copied", Toast.LENGTH_SHORT).show()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        form.addView(actionButton("Save Draft") {
+            val result = output.text.toString().trim()
+            if (result.isBlank()) {
+                Toast.makeText(this, "Pehle result generate karein.", Toast.LENGTH_SHORT).show()
+            } else {
+                val prefs = getSharedPreferences("creator_studio", MODE_PRIVATE)
+                val drafts = runCatching { org.json.JSONArray(prefs.getString("drafts", "[]")) }.getOrElse { org.json.JSONArray() }
+                drafts.put(result)
+                prefs.edit().putString("drafts", drafts.toString()).apply()
+                Toast.makeText(this, "Draft saved on this device", Toast.LENGTH_SHORT).show()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        form.addView(actionButton("View Saved Drafts") { showCreatorDrafts() }, LinearLayout.LayoutParams(-1, dp(48)).apply {
+            topMargin = dp(8)
+        })
+        setContentView(page)
+    }
+
+    private fun showCreatorDrafts() {
+        val prefs = getSharedPreferences("creator_studio", MODE_PRIVATE)
+        val drafts = runCatching { org.json.JSONArray(prefs.getString("drafts", "[]")) }.getOrElse { org.json.JSONArray() }
+        if (drafts.length() == 0) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Saved Drafts")
+                .setMessage("Abhi koi draft save nahi hai. Creator Studio mein result generate karke Save Draft dabayein.")
+                .setPositiveButton("Open Creator Studio") { _, _ -> showCreatorStudio() }
+                .setNegativeButton("Close", null)
+                .show()
+            return
+        }
+        val entries = (0 until drafts.length()).map { index ->
+            val value = drafts.optString(index)
+            "${index + 1}. ${value.lineSequence().firstOrNull().orEmpty().take(55)}"
+        }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Saved Drafts — This Device")
+            .setItems(entries) { _, which ->
+                val value = drafts.optString(which)
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("Draft ${which + 1}")
+                    .setMessage(value)
+                    .setPositiveButton("Copy") { _, _ ->
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Saved Creator Draft", value))
+                        Toast.makeText(this, "Draft copied", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNeutralButton("Delete") { _, _ ->
+                        val updated = org.json.JSONArray()
+                        for (index in 0 until drafts.length()) if (index != which) updated.put(drafts.optString(index))
+                        prefs.edit().putString("drafts", updated.toString()).apply()
+                        Toast.makeText(this, "Draft deleted", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("Close", null)
+                    .show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun showCategory(name: String) {

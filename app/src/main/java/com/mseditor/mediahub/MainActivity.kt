@@ -121,6 +121,8 @@ class MainActivity : Activity() {
     private fun requestPushNotificationPermission() {
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            getSharedPreferences("app_settings", MODE_PRIVATE).edit()
+                .putBoolean("notifications_permission_requested", true).apply()
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7401)
         }
     }
@@ -138,7 +140,16 @@ class MainActivity : Activity() {
     private fun openNotificationPermissionSettings() {
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7402)
+            val settings = getSharedPreferences("app_settings", MODE_PRIVATE)
+            val alreadyRequested = settings.getBoolean("notifications_permission_requested", false)
+            if (alreadyRequested && !shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)) {
+                startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                })
+            } else {
+                settings.edit().putBoolean("notifications_permission_requested", true).apply()
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7402)
+            }
             return
         }
         val manager = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager

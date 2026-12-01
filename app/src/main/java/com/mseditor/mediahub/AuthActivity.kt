@@ -409,9 +409,8 @@ class AuthActivity : Activity() {
         })
         add(top, 2)
         add(txt("Account security and email", 14f, Color.LTGRAY), 12)
-        add(btn("Reset Password") { showResetPasswordDialog() }, 16)
+        add(btn("Password Reset / Change") { showResetPasswordDialog() }, 16)
         add(btn("Change Account Email") { showChangeEmailDialog() }, 10)
-        add(btn("Change Password") { showChangePasswordDialog() }, 10)
         add(txt("Password reset email app mein New Password page kholega.", 13f, Color.LTGRAY), 14)
     }
 
@@ -525,10 +524,7 @@ class AuthActivity : Activity() {
 
     private fun addAccountAccessOptions() {
         add(txt("ACCOUNT ACCESS", 14f, gold, true), 14)
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row.addView(btn("Reset Password") { showResetPasswordDialog() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(4) })
-        row.addView(btn("Change Password") { showChangePasswordDialog() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(4) })
-        add(row, 8)
+        add(btn("Password Reset / Change") { showResetPasswordDialog() }, 8)
         add(btn("Change Account Email") { showChangeEmailDialog() }, 8)
     }
 

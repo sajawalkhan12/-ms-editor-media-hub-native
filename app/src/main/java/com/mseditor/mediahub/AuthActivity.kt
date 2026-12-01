@@ -570,11 +570,11 @@ class AuthActivity : Activity() {
             val q = confirm.text.toString()
             if (p.length < 8) { password.error = "Password kam az kam 8 characters ka ho"; return@btn }
             if (p != q) { confirm.error = "Passwords match nahi karte"; return@btn }
-            authRequest("PUT", "/auth/v1/user", JSONObject().put("password", p), {
+            authRequest("PUT", "/auth/v1/user", JSONObject().put("password", p), authorizationToken = recoveryToken) {
                 getSharedPreferences("auth_session", MODE_PRIVATE).edit().remove("password_recovery_token").apply()
                 toast("Password successfully update ho gaya. Ab naye password se login karein.")
                 showLoginPage("")
-            }, authorizationToken = recoveryToken)
+            }
         }, 18)
         add(btn("Back to Login") { showLoginPage("") }, 10)
     }
@@ -617,7 +617,7 @@ class AuthActivity : Activity() {
             }.show()
     }
 
-    private fun authRequest(http:String,path:String,body:JSONObject,done:(JSONObject)->Unit,authorizationToken:String?=null){
+    private fun authRequest(http:String,path:String,body:JSONObject,authorizationToken:String?=null,done:(JSONObject)->Unit){
         toast("Please wait...")
         worker.execute{
             val result=runCatching{

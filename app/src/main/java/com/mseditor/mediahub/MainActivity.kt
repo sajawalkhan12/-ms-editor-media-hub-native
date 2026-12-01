@@ -3388,6 +3388,7 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
         }
         val kind = media.optString("type")
         val url = media.optString("url")
+        val fileName = media.optString("name").ifBlank { if (kind == "image") "chat-image.jpg" else "chat-video.mp4" }
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
@@ -3397,12 +3398,70 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
         if (url.isBlank()) {
             bubble.addView(text("Media link nahi mili.", 12f, white))
         } else if (kind == "image") {
-            addImage(bubble, url, 16f / 9f)
+            val preview = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(260), dp(220)).apply { topMargin = dp(6) }
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = "Chat image preview"
+                setBackgroundColor(Color.rgb(3, 12, 15))
+            }
+            bubble.addView(preview)
+            imageExecutor.execute {
+                var connection: HttpURLConnection? = null
+                try {
+                    connection = URL(url).openConnection() as HttpURLConnection
+                    connection.connectTimeout = 20000
+                    connection.readTimeout = 20000
+                    connection.instanceFollowRedirects = true
+                    if (connection.responseCode !in 200..299) throw Exception("Image HTTP error")
+                    val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it) }
+                    mainHandler.post {
+                        if (!isFinishing && !isDestroyed && bitmap != null) preview.setImageBitmap(bitmap)
+                    }
+                } catch (_: Exception) {
+                    mainHandler.post {
+                        if (!isFinishing && !isDestroyed) preview.contentDescription = "Chat image could not load"
+                    }
+                } finally {
+                    connection?.disconnect()
+                }
+            }
         } else {
+            val videoView = VideoView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(260), dp(210)).apply { topMargin = dp(6) }
+                setVideoURI(Uri.parse(url))
+                setBackgroundColor(Color.rgb(3, 12, 15))
+            }
+            val controller = MediaController(this)
+            controller.setAnchorView(videoView)
+            videoView.setMediaController(controller)
+            bubble.addView(videoView)
             bubble.addView(actionButton("▶ Play video") {
-                try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(url), "video/*")) }
-                catch (_: Exception) { Toast.makeText(this, "Video player open nahi hua.", Toast.LENGTH_SHORT).show() }
-            }, LinearLayout.LayoutParams(dp(180), dp(44)).apply { topMargin = dp(5) })
+                try {
+                    if (videoView.isPlaying) videoView.pause() else videoView.start()
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Video play nahi hua. Download karke doosre player mein try karein.", Toast.LENGTH_SHORT).show()
+                }
+            }, LinearLayout.LayoutParams(dp(260), dp(42)).apply { topMargin = dp(5) })
+        }
+        if (url.isNotBlank()) {
+            bubble.addView(actionButton("↓ Download " + (if (kind == "image") "image" else "video")) {
+                try {
+                    val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(120)
+                        .ifBlank { if (kind == "image") "chat-image.jpg" else "chat-video.mp4" }
+                    val request = DownloadManager.Request(Uri.parse(url))
+                        .setTitle(safeName)
+                        .setDescription("Downloading chat " + (if (kind == "image") "image" else "video"))
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setAllowedOverMetered(true)
+                        .setAllowedOverRoaming(true)
+                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
+                    val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+                    manager.enqueue(request)
+                    Toast.makeText(this, "Download shuru ho gaya. Downloads folder check karein.", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Download nahi hua: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }, LinearLayout.LayoutParams(dp(260), dp(42)).apply { topMargin = dp(6) })
         }
         detail.addView(bubble, LinearLayout.LayoutParams(-2, -2))
     }

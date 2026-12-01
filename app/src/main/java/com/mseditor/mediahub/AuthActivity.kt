@@ -641,7 +641,7 @@ class AuthActivity : Activity() {
         val token=json.optString("access_token");val user=json.optJSONObject("user")?:JSONObject()
         if(token.isBlank()){toast("Supabase ne session nahi diya. Email/SMS verification ya provider settings check karein.");return}
         val userId = user.optString("id")
-        getSharedPreferences("auth_session",MODE_PRIVATE).edit().putString("access_token",token).putString("refresh_token",json.optString("refresh_token")).putString("user_id",userId).putString("login_method",method).apply()
+        getSharedPreferences("auth_session",MODE_PRIVATE).edit().putString("access_token",token).putString("refresh_token",json.optString("refresh_token")).putString("user_id",userId).putString("login_method",method).putBoolean("pending_local_login_notification", userId.isNotBlank()).apply()
         if (userId.isNotBlank()) {
             SupabaseClient.addLoginNotification(token, userId) { result ->
                 result.onFailure { android.util.Log.w("MSMediaHubPush", "Login notification insert failed", it) }

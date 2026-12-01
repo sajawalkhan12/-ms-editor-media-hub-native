@@ -71,6 +71,8 @@ class MainActivity : Activity() {
     private val PICK_PROFILE_COVER = 4104
     private val PICK_PROFILE_AVATAR = 4105
     private val PICK_USER_POST_FILE = 4106
+    private val PICK_CHAT_IMAGE = 4107
+    private val PICK_CHAT_VIDEO = 4108
     private var selectedUserPostUri: Uri? = null
     private var selectedUserPostType: String = ""
     private var userPostSelectedLabel: TextView? = null
@@ -86,6 +88,8 @@ class MainActivity : Activity() {
     private var chatRefreshRunnable: Runnable? = null
     private var activeChatUserId: String = ""
     private var selectedPosterUri: Uri? = null
+    private var chatAttachmentStatus: TextView? = null
+    private var chatAttachmentProgress: ProgressBar? = null
 
     private val categories = listOf(
         "Home",
@@ -1613,6 +1617,8 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
                 userPostSelectedLabel?.text = if (selectedUserPostType == "image") "Image selected: " + (uri.lastPathSegment ?: "Gallery image") else "Video selected: " + (uri.lastPathSegment ?: "Gallery video")
                 Toast.makeText(this, if (selectedUserPostType == "image") "Image select ho gayi." else "Video select ho gayi.", Toast.LENGTH_SHORT).show()
             }
+            PICK_CHAT_IMAGE -> uploadAndSendChatAttachment(uri, "image")
+            PICK_CHAT_VIDEO -> uploadAndSendChatAttachment(uri, "video")
             PICK_LOGO_FILE -> {
                 val session = adminSession
                 if (session == null) {
@@ -3251,10 +3257,105 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
         if (user.avatarPath.isNotBlank()) loadProfileImage(photo, user.avatarPath)
         val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
         details.addView(text("@${user.username.removePrefix("@")}", 16f, white, true))
-        details.addView(text(preview.take(90), 12f, Color.LTGRAY).apply { setPadding(0, dp(3), 0, 0) })
+        details.addView(text(chatPreviewText(preview).take(90), 12f, Color.LTGRAY).apply { setPadding(0, dp(3), 0, 0) })
         row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
         list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
     }
+
+    private fun pickChatAttachment(kind: String) {
+        if (activeChatUserId.isBlank()) return
+        val requestCode = if (kind == "image") PICK_CHAT_IMAGE else PICK_CHAT_VIDEO
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = if (kind == "image") "image/*" else "video/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, requestCode)
+    }
+
+    private fun uploadAndSendChatAttachment(uri: Uri, kind: String) {
+        val other = activeChatUserId
+        val prefs = getSharedPreferences("auth_session", MODE_PRIVATE)
+        val token = prefs.getString("access_token", "").orEmpty()
+        val uid = prefs.getString("user_id", "").orEmpty()
+        if (token.isBlank() || uid.isBlank() || other.isBlank()) {
+            Toast.makeText(this, "Chat session nahi mili. Chat dobara open karein.", Toast.LENGTH_LONG).show()
+            return
+        }
+        chatAttachmentStatus?.apply {
+            text = if (kind == "image") "Image upload ho rahi hai: 0%" else "Video upload ho rahi hai: 0%"
+            visibility = View.VISIBLE
+        }
+        chatAttachmentProgress?.apply { progress = 0; visibility = View.VISIBLE }
+        SupabaseClient.uploadChatAttachment(this, token, uid, uri, kind, { percent ->
+            mainHandler.post {
+                if (activeChatUserId == other && !isFinishing && !isDestroyed) {
+                    chatAttachmentProgress?.progress = percent
+                    chatAttachmentStatus?.text = (if (kind == "image") "Image upload: " else "Video upload: ") + percent + "%"
+                }
+            }
+        }) { uploadResult ->
+            if (activeChatUserId != other || isFinishing || isDestroyed) return@uploadChatAttachment
+            uploadResult.onSuccess { publicUrl ->
+                chatAttachmentProgress?.progress = 100
+                chatAttachmentStatus?.text = "Upload complete — message send ho raha hai..."
+                val fileName = uri.lastPathSegment?.substringAfterLast('/')?.take(180).orEmpty()
+                val mediaMessage = JSONObject().put("_ms_chat_media", 1).put("type", kind).put("url", publicUrl).put("name", fileName).toString()
+                SupabaseClient.sendInboxMessage(token, uid, other, mediaMessage) { sendResult ->
+                    if (activeChatUserId != other || isFinishing || isDestroyed) return@sendInboxMessage
+                    sendResult.onSuccess { messageId ->
+                        chatAttachmentStatus?.text = if (kind == "image") "Image friend ko send ho gayi." else "Video friend ko send ho gayi."
+                        SupabaseClient.sendMessagePush(token, messageId) { }
+                        chatRefreshRunnable?.let { mainHandler.removeCallbacks(it); it.run() }
+                    }.onFailure { error ->
+                        chatAttachmentStatus?.text = "Media upload ho gayi, lekin message send nahi hua."
+                        Toast.makeText(this, "Message send error: " + error.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.onFailure { error ->
+                chatAttachmentStatus?.text = "Media upload fail hui."
+                chatAttachmentProgress?.visibility = View.GONE
+                Toast.makeText(this, "Upload nahi hua: " + error.message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun addInboxMessageContent(detail: LinearLayout, rawMessage: String, mine: Boolean) {
+        val media = try { JSONObject(rawMessage).takeIf { it.optInt("_ms_chat_media") == 1 } } catch (_: Exception) { null }
+        if (media == null) {
+            detail.addView(text(rawMessage, 14f, white).apply {
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = rounded(if (mine) Color.rgb(0, 78, 74) else panel, emerald)
+            })
+            return
+        }
+        val kind = media.optString("type")
+        val url = media.optString("url")
+        val bubble = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = rounded(if (mine) Color.rgb(0, 78, 74) else panel, emerald)
+        }
+        bubble.addView(text(if (kind == "image") "📷 Image" else "🎥 Video", 13f, gold, true))
+        if (url.isBlank()) {
+            bubble.addView(text("Media link nahi mili.", 12f, white))
+        } else if (kind == "image") {
+            addImage(bubble, url, 16f / 9f)
+        } else {
+            bubble.addView(actionButton("▶ Play video") {
+                try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(url), "video/*")) }
+                catch (_: Exception) { Toast.makeText(this, "Video player open nahi hua.", Toast.LENGTH_SHORT).show() }
+            }, LinearLayout.LayoutParams(dp(180), dp(44)).apply { topMargin = dp(5) })
+        }
+        detail.addView(bubble, LinearLayout.LayoutParams(-2, -2))
+    }
+
+    private fun chatPreviewText(raw: String): String = try {
+        val media = JSONObject(raw)
+        if (media.optInt("_ms_chat_media") == 1) {
+            if (media.optString("type") == "image") "📷 Image" else "🎥 Video"
+        } else raw
+    } catch (_: Exception) { raw }
 
     private fun openInboxChat(token: String, uid: String, other: String, username: String, avatarPath: String = "") {
         chatRefreshRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -3296,6 +3397,16 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
         val scroll = ScrollView(this).apply { addView(messages); isFillViewport = true }
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
 
+        val attachmentRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        attachmentRow.addView(actionButton("＋ Image") { pickChatAttachment("image") }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(6) })
+        attachmentRow.addView(actionButton("＋ Video") { pickChatAttachment("video") }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        page.addView(attachmentRow, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
+        val uploadStatus = text("", 12f, gold).apply { visibility = View.GONE; setPadding(dp(3), dp(4), dp(3), dp(2)) }
+        chatAttachmentStatus = uploadStatus
+        val uploadProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = 0; visibility = View.GONE }
+        chatAttachmentProgress = uploadProgress
+        page.addView(uploadStatus, LinearLayout.LayoutParams(-1, -2))
+        page.addView(uploadProgress, LinearLayout.LayoutParams(-1, dp(5)))
         val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val input = EditText(this).apply {
             hint = "Message..."
@@ -3339,10 +3450,7 @@ private fun showFollowUsersPage(token: String, userId: String, showFollowers: Bo
                         if (path.isNotBlank()) loadProfileImage(photo, path)
                         val detail = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(7), 0, dp(7), 0) }
                         detail.addView(text("@${if (mine) myUsername else username.removePrefix("@")}", 11f, gold, true))
-                        detail.addView(text(message.message, 14f, white).apply {
-                            setPadding(dp(10), dp(8), dp(10), dp(8))
-                            background = rounded(if (mine) Color.rgb(0, 78, 74) else panel, emerald)
-                        })
+                        addInboxMessageContent(detail, message.message, mine)
                         if (mine) {
                             row.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
                             row.addView(photo, LinearLayout.LayoutParams(dp(34), dp(34)))

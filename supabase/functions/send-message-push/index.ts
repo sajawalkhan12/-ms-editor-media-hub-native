@@ -143,7 +143,16 @@ Deno.serve(async (req: Request) => {
             sender_username: String(senderProfile.username ?? "user"),
             sender_avatar_url: avatarUrl,
             recipient_id: String(message.recipient_id),
-            body: String(message.message).slice(0, 400),
+            body: (() => {
+              const raw = String(message.message);
+              try {
+                const attachment = JSON.parse(raw);
+                if (attachment?._ms_chat_media === 1) {
+                  return attachment.type === "image" ? "📷 Image attachment" : "🎥 Video attachment";
+                }
+              } catch (_) {}
+              return raw.slice(0, 400);
+            })(),
           },
         },
       };

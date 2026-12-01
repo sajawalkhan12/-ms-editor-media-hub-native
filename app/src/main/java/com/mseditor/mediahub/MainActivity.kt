@@ -71,6 +71,8 @@ class MainActivity : Activity() {
     private val PICK_PROFILE_COVER = 4104
     private val PICK_PROFILE_AVATAR = 4105
     private val PICK_USER_POST_FILE = 4106
+    private val PICK_CHAT_IMAGE = 4107
+    private val PICK_CHAT_VIDEO = 4108
     private var selectedUserPostUri: Uri? = null
     private var selectedUserPostType: String = ""
     private var userPostSelectedLabel: TextView? = null
